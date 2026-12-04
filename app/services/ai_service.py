@@ -26,6 +26,7 @@ DEFAULT_FALLBACK_MODELS: tuple[str, ...] = (
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
 )
+GEMINI_REQUEST_TIMEOUT_MS = 25_000
 PROHIBITED_CLICHES: tuple[str, ...] = (
     "In today's fast-paced world",
     "delve",
@@ -172,7 +173,12 @@ def get_genai_client(api_key: str | None = None) -> genai.Client:
             "Troubleshooting: Create a .env file in the project root (copy .env.example), "
             "set GEMINI_API_KEY=<your_google_ai_studio_key>, and restart the server."
         )
-    return genai.Client(api_key=resolved_key)
+    # Fail fast at SDK level (attempts=1) so `_generate_content_resilient` handles model fallback immediately.
+    http_options = types.HttpOptions(
+        timeout=GEMINI_REQUEST_TIMEOUT_MS,
+        retry_options=types.HttpRetryOptions(attempts=1),
+    )
+    return genai.Client(api_key=resolved_key, http_options=http_options)
 
 
 def _wrap_gemini_exception(action: str, exc: Exception) -> AIServiceError:

@@ -22,7 +22,7 @@ class TestConfig(unittest.TestCase):
                 self.assertIsNone(cfg.gemini_api_key)
                 self.assertFalse(cfg.has_gemini_api_key)
                 self.assertEqual(cfg.gemini_model, DEFAULT_GEMINI_MODEL)
-                self.assertEqual(cfg.gemini_model, "gemini-3.5-flash-lite")
+                self.assertEqual(cfg.gemini_model, "gemini-3.5-flash")
 
     def test_loads_from_env_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -8,6 +8,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from typing import Any
 
@@ -143,13 +144,60 @@ def _fetch_feed_bytes(url: str, timeout_seconds: float = FEED_FETCH_TIMEOUT_SECO
         return response.read(MAX_FEED_BYTES)
 
 
+def _fetch_single_feed(
+    url: str,
+    limit_per_feed: int,
+    max_snippet_chars: int,
+    timeout_seconds: float,
+) -> list[dict]:
+    """Fetch and sanitize entries from a single RSS/Atom URL."""
+    scheme = urllib.parse.urlparse(url).scheme.lower()
+    try:
+        if scheme in {"http", "https"}:
+            raw_payload = _fetch_feed_bytes(url, timeout_seconds=timeout_seconds)
+            parsed = feedparser.parse(raw_payload)
+        else:
+            parsed = feedparser.parse(url)
+    except (TimeoutError, urllib.error.URLError, OSError, Exception) as exc:
+        logger.warning(
+            "Failed to fetch feed %s (timeout=%ss): %s",
+            url,
+            timeout_seconds,
+            exc,
+        )
+        return []
+
+    entries = parsed.get("entries") or []
+    if getattr(parsed, "bozo", False):
+        bozo_exc = getattr(parsed, "bozo_exception", None)
+        if not entries:
+            logger.warning("Skipping invalid/unreachable feed %s: %s", url, bozo_exc)
+            return []
+        logger.debug("Feed %s parsed with minor XML warning: %s", url, bozo_exc)
+
+    feed_items: list[dict] = []
+    for entry in entries[:limit_per_feed]:
+        title = sanitize_html(entry.get("title")) or "Untitled"
+        link = (entry.get("link") or "").strip()
+        raw_summary = _extract_raw_summary(entry)
+        snippet = sanitize_html(raw_summary, max_chars=max_snippet_chars)
+        feed_items.append(
+            {
+                "title": title,
+                "link": link,
+                "snippet": snippet,
+            }
+        )
+    return feed_items
+
+
 def fetch_feed_items(
     feed_urls: list[str],
     limit_per_feed: int = 5,
     max_snippet_chars: int = 500,
     timeout_seconds: float = FEED_FETCH_TIMEOUT_SECONDS,
 ) -> list[dict]:
-    """Fetch and sanitize recent entries from a list of RSS/Atom feed URLs.
+    """Fetch and sanitize recent entries from a list of RSS/Atom feed URLs concurrently.
 
     Args:
         feed_urls: RSS or Atom feed URLs (e.g., TechCrunch, Hacker News, Substack).
@@ -163,49 +211,26 @@ def fetch_feed_items(
     if not feed_urls or limit_per_feed <= 0:
         return []
 
+    urls = [raw_url.strip() for raw_url in feed_urls if raw_url and raw_url.strip()]
+    if not urls:
+        return []
+
+    if len(urls) == 1:
+        return _fetch_single_feed(urls[0], limit_per_feed, max_snippet_chars, timeout_seconds)
+
     items: list[dict] = []
-
-    for raw_url in feed_urls:
-        url = (raw_url or "").strip()
-        if not url:
-            continue
-
-        scheme = urllib.parse.urlparse(url).scheme.lower()
-        try:
-            if scheme in {"http", "https"}:
-                raw_payload = _fetch_feed_bytes(url, timeout_seconds=timeout_seconds)
-                parsed = feedparser.parse(raw_payload)
-            else:
-                parsed = feedparser.parse(url)
-        except (TimeoutError, urllib.error.URLError, OSError, Exception) as exc:
-            logger.warning(
-                "Failed to fetch feed %s (timeout=%ss): %s",
+    with ThreadPoolExecutor(max_workers=min(4, len(urls))) as executor:
+        futures = [
+            executor.submit(
+                _fetch_single_feed,
                 url,
+                limit_per_feed,
+                max_snippet_chars,
                 timeout_seconds,
-                exc,
             )
-            continue
-
-        entries = parsed.get("entries") or []
-        if getattr(parsed, "bozo", False):
-            bozo_exc = getattr(parsed, "bozo_exception", None)
-            if not entries:
-                logger.warning("Skipping invalid/unreachable feed %s: %s", url, bozo_exc)
-                continue
-            logger.debug("Feed %s parsed with minor XML warning: %s", url, bozo_exc)
-
-        for entry in entries[:limit_per_feed]:
-            title = sanitize_html(entry.get("title")) or "Untitled"
-            link = (entry.get("link") or "").strip()
-            raw_summary = _extract_raw_summary(entry)
-            snippet = sanitize_html(raw_summary, max_chars=max_snippet_chars)
-
-            items.append(
-                {
-                    "title": title,
-                    "link": link,
-                    "snippet": snippet,
-                }
-            )
+            for url in urls
+        ]
+        for future in futures:
+            items.extend(future.result())
 
     return items

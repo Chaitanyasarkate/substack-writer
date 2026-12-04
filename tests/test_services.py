@@ -51,7 +51,11 @@ class TestAIService(unittest.TestCase):
         ):
             client = ai_service.get_genai_client()
 
-        client_cls.assert_called_once_with(api_key="secret-key-xyz")
+        client_cls.assert_called_once()
+        call_kwargs = client_cls.call_args.kwargs
+        self.assertEqual(call_kwargs["api_key"], "secret-key-xyz")
+        self.assertEqual(call_kwargs["http_options"].timeout, ai_service.GEMINI_REQUEST_TIMEOUT_MS)
+        self.assertEqual(call_kwargs["http_options"].retry_options.attempts, 1)
         self.assertIs(client, mock_client)
 
     def test_generate_topic_angles_empty_trends_returns_empty_list(self) -> None:

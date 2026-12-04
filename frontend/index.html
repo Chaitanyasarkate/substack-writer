@@ -800,6 +800,47 @@
           }
         }
 
+        async function fetchJsonWithTimeout(url, options, timeoutMs) {
+          const controller = new AbortController();
+          const timerId = window.setTimeout(function () {
+            controller.abort();
+          }, timeoutMs || 60000);
+
+          try {
+            const response = await fetch(url, Object.assign({}, options || {}, { signal: controller.signal }));
+            const rawText = await response.text();
+            let data = null;
+            if (rawText) {
+              try {
+                data = JSON.parse(rawText);
+              } catch (_jsonErr) {
+                data = null;
+              }
+            }
+
+            if (!response.ok) {
+              const fallbackMsg = rawText
+                ? "Server returned HTTP " + response.status + ": " + rawText.slice(0, 200)
+                : "Server returned HTTP " + response.status;
+              throw new Error((data && data.detail) || fallbackMsg);
+            }
+
+            if (data === null) {
+              throw new Error("Server returned an unexpected non-JSON response.");
+            }
+            return data;
+          } catch (err) {
+            if (err && err.name === "AbortError") {
+              throw new Error(
+                "Request timed out waiting for the server. Please try again or use fewer custom RSS feeds."
+              );
+            }
+            throw err;
+          } finally {
+            window.clearTimeout(timerId);
+          }
+        }
+
         async function handleScanTopics(event) {
           event.preventDefault();
           hideAlert();
@@ -812,16 +853,15 @@
           scanBtnLabel.textContent = "Scanning feeds...";
 
           try {
-            const response = await fetch("/api/topics", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ feed_urls: feedUrls, niche: niche }),
-            });
-
-            const data = await response.json();
-            if (!response.ok) {
-              throw new Error(data.detail || "Failed to generate topic angles.");
-            }
+            const data = await fetchJsonWithTimeout(
+              "/api/topics",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ feed_urls: feedUrls, niche: niche }),
+              },
+              60000
+            );
 
             state.topics = Array.isArray(data.topics) ? data.topics : [];
             state.selectedIndex = null;
@@ -852,19 +892,18 @@
           draftBtnLabel.textContent = "Drafting article...";
 
           try {
-            const response = await fetch("/api/draft", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                selected_angle: selectedAngle,
-                custom_notes: customNotes,
-              }),
-            });
-
-            const data = await response.json();
-            if (!response.ok) {
-              throw new Error(data.detail || "Failed to generate draft.");
-            }
+            const data = await fetchJsonWithTimeout(
+              "/api/draft",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  selected_angle: selectedAngle,
+                  custom_notes: customNotes,
+                }),
+              },
+              60000
+            );
 
             state.draftMarkdown = data.markdown_content || "";
             state.wordCount =
