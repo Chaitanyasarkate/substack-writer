@@ -267,7 +267,7 @@ class TestAIService(unittest.TestCase):
 
         with (
             patch.object(ai_service.settings, "gemini_api_key", "fake-key"),
-            patch.object(ai_service.settings, "gemini_model", "gemini-3.5-flash-lite"),
+            patch.object(ai_service.settings, "gemini_model", "gemini-3.1-flash-lite"),
             patch("app.services.ai_service.genai.Client", return_value=mock_client),
         ):
             output = humanize_draft("## Raw\n\nDraft text.")
@@ -275,11 +275,11 @@ class TestAIService(unittest.TestCase):
         self.assertEqual(output, "## Fallback Success\n\nRecovered cleanly.")
         self.assertEqual(
             mock_client.models.generate_content.call_args_list[0].kwargs["model"],
-            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
         )
         self.assertEqual(
             mock_client.models.generate_content.call_args_list[1].kwargs["model"],
-            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
         )
 
 

@@ -21,12 +21,12 @@ TOP_TRENDS_LIMIT = 10
 MIN_TOPIC_ANGLES = 5
 MAX_TOPIC_ANGLES = 6
 DEFAULT_FALLBACK_MODELS: tuple[str, ...] = (
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
     "gemini-3.6-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
 )
-GEMINI_REQUEST_TIMEOUT_MS = 25_000
+GEMINI_REQUEST_TIMEOUT_MS = 18_000
 PROHIBITED_CLICHES: tuple[str, ...] = (
     "In today's fast-paced world",
     "delve",
@@ -291,6 +291,7 @@ def generate_topic_angles(
         response_mime_type="application/json",
         response_schema=list[TopicAngle],
         temperature=0.7,
+        max_output_tokens=1200,
     )
 
     response = _generate_content_resilient(
@@ -309,11 +310,13 @@ def _generate_markdown_text(
     empty_message: str,
     temperature: float = 0.7,
     top_p: float | None = None,
+    max_output_tokens: int = 1800,
 ) -> str:
     """Invoke Gemini for Markdown text generation with shared error handling."""
     config_kwargs: dict[str, Any] = {
         "system_instruction": system_instruction,
         "temperature": temperature,
+        "max_output_tokens": max_output_tokens,
     }
     if top_p is not None:
         config_kwargs["top_p"] = top_p
