@@ -26,7 +26,7 @@ DEFAULT_FALLBACK_MODELS: tuple[str, ...] = (
     "gemini-3.5-flash",
     "gemini-3.6-flash",
 )
-GEMINI_REQUEST_TIMEOUT_MS = 18_000
+GEMINI_REQUEST_TIMEOUT_MS = 25_000
 PROHIBITED_CLICHES: tuple[str, ...] = (
     "In today's fast-paced world",
     "delve",
@@ -89,8 +89,13 @@ _INVALID_KEY_MARKERS: tuple[str, ...] = (
 )
 _TRANSIENT_MODEL_MARKERS: tuple[str, ...] = (
     "503",
+    "504",
     "unavailable",
     "high demand",
+    "deadline_exceeded",
+    "deadline expired",
+    "timeout",
+    "timed out",
     "429",
     "resource_exhausted",
     "404",

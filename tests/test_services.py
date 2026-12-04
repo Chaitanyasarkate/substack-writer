@@ -308,6 +308,30 @@ class TestAIService(unittest.TestCase):
             "gemini-3.5-flash-lite",
         )
 
+    def test_transient_504_deadline_exceeded_falls_back(self) -> None:
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = [
+            RuntimeError("504 DEADLINE_EXCEEDED: Deadline expired before operation could complete."),
+            SimpleNamespace(text="## Recovered Draft\n\nFast fallback worked."),
+        ]
+
+        with (
+            patch.object(ai_service.settings, "gemini_api_key", "fake-key"),
+            patch.object(ai_service.settings, "gemini_model", "gemini-3.5-flash"),
+            patch("app.services.ai_service.genai.Client", return_value=mock_client),
+        ):
+            output = humanize_draft("## Raw\n\nDraft text.")
+
+        self.assertEqual(output, "## Recovered Draft\n\nFast fallback worked.")
+        self.assertEqual(
+            mock_client.models.generate_content.call_args_list[0].kwargs["model"],
+            "gemini-3.5-flash",
+        )
+        self.assertEqual(
+            mock_client.models.generate_content.call_args_list[1].kwargs["model"],
+            "gemini-3.1-flash-lite",
+        )
+
 
 class TestRssAndStyleServices(unittest.TestCase):
     def test_rss_sanitize_and_fetch_graceful_handling(self) -> None:
