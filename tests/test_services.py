@@ -109,6 +109,7 @@ class TestAIService(unittest.TestCase):
         self.assertIn("Trend 10", call_kwargs["contents"])
         self.assertNotIn("Trend 11", call_kwargs["contents"])
         self.assertEqual(call_kwargs["config"].response_mime_type, "application/json")
+        self.assertGreaterEqual(call_kwargs["config"].max_output_tokens, 4096)
 
     def test_generate_topic_angles_falls_back_to_json_text_parsing(self) -> None:
         payload = [
@@ -119,7 +120,7 @@ class TestAIService(unittest.TestCase):
                 "thesis": "Lessons from real-world backpressure and queue shedding patterns.",
             }
         ]
-        mock_response = SimpleNamespace(parsed=None, text=json.dumps(payload))
+        mock_response = SimpleNamespace(parsed=None, text=f"```json\n{json.dumps(payload)}\n```")
         mock_client = MagicMock()
         mock_client.models.generate_content.return_value = mock_response
 
@@ -130,6 +131,31 @@ class TestAIService(unittest.TestCase):
             result = generate_topic_angles([{"title": "Queue isolation", "snippet": "Latency post"}])
 
         self.assertEqual(result, payload)
+
+    def test_generate_topic_angles_retries_next_model_on_truncated_json(self) -> None:
+        valid_payload = [
+            {
+                "title": "Why SQLite Wins Early",
+                "angle_type": "contrarian",
+                "hook": "Sentence one. Sentence two.",
+                "thesis": "Single-node simplicity beats premature clustering.",
+            }
+        ]
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = [
+            SimpleNamespace(parsed=None, text='[{"title": "Cut off'),
+            SimpleNamespace(parsed=None, text=json.dumps(valid_payload)),
+        ]
+
+        with (
+            patch.object(ai_service.settings, "gemini_api_key", "fake-key"),
+            patch.object(ai_service.settings, "gemini_model", "gemini-3.1-flash-lite"),
+            patch("app.services.ai_service.genai.Client", return_value=mock_client),
+        ):
+            result = generate_topic_angles([{"title": "SQLite", "snippet": "WAL mode"}])
+
+        self.assertEqual(result, valid_payload)
+        self.assertEqual(mock_client.models.generate_content.call_count, 2)
 
     def test_generate_topic_angles_rejects_invalid_angle_type(self) -> None:
         bad_payload = [

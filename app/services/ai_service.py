@@ -74,6 +74,10 @@ class AIConfigurationError(AIServiceError):
     """Raised when GEMINI_API_KEY is missing, empty, or rejected by the API."""
 
 
+class _JSONDecodeAIServiceError(AIServiceError):
+    """Internal error signaling truncated/malformed JSON so fallback can retry."""
+
+
 _INVALID_KEY_MARKERS: tuple[str, ...] = (
     "api_key_invalid",
     "api key not valid",
@@ -94,7 +98,10 @@ _TRANSIENT_MODEL_MARKERS: tuple[str, ...] = (
 )
 
 _TOPIC_ANGLE_LIST_ADAPTER = TypeAdapter(list[TopicAngle])
-_CODE_FENCE_RE = re.compile(r"^```(?:markdown|md)?\s*\n(?P<body>.*)\n```\s*$", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(
+    r"^```(?:markdown|md|json)?\s*\n(?P<body>.*)\n```\s*$",
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 def _is_invalid_key_error(exc: Exception) -> bool:
@@ -126,26 +133,42 @@ def _generate_content_resilient(
     contents: str,
     config: types.GenerateContentConfig,
     action: str,
+    parse_fn: Any = None,
 ) -> Any:
-    """Call Gemini `generate_content`, falling back across models on transient 503/429/404 errors."""
+    """Call Gemini `generate_content`, falling back across models on transient or truncated-JSON errors."""
     client = get_genai_client()
     models = _candidate_models()
     last_exc: Exception | None = None
 
     for idx, model_name in enumerate(models):
+        has_fallback = idx < len(models) - 1
         try:
-            return client.models.generate_content(
+            response = client.models.generate_content(
                 model=model_name,
                 contents=contents,
                 config=config,
             )
+            return parse_fn(response) if parse_fn is not None else response
+        except _JSONDecodeAIServiceError as exc:
+            last_exc = exc
+            if has_fallback:
+                logger.warning(
+                    "Gemini %s returned malformed JSON on model '%s' (%s); falling back to '%s'.",
+                    action,
+                    model_name,
+                    exc,
+                    models[idx + 1],
+                )
+                continue
+            raise
+        except AIServiceError:
+            raise
         except Exception as exc:
             last_exc = exc
             if _is_invalid_key_error(exc):
                 logger.error("Gemini %s failed with auth/key error on %s: %s", action, model_name, exc)
                 raise _wrap_gemini_exception(action, exc) from exc
 
-            has_fallback = idx < len(models) - 1
             if has_fallback and _is_transient_model_error(exc):
                 logger.warning(
                     "Gemini %s failed on model '%s' (%s); falling back to '%s'.",
@@ -160,6 +183,8 @@ def _generate_content_resilient(
             raise _wrap_gemini_exception(action, exc) from exc
 
     assert last_exc is not None
+    if isinstance(last_exc, AIServiceError):
+        raise last_exc
     raise _wrap_gemini_exception(action, last_exc) from last_exc
 
 
@@ -224,14 +249,14 @@ def _parse_topic_angles_response(response: Any) -> list[dict]:
         except ValidationError as exc:
             raise AIServiceError(f"Gemini returned invalid structured topic angles: {exc}") from exc
 
-    raw_text = (getattr(response, "text", None) or "").strip()
+    raw_text = _strip_outer_markdown_fence(getattr(response, "text", None) or "")
     if not raw_text:
         raise AIServiceError("Gemini returned an empty response for topic angles.")
 
     try:
         decoded = json.loads(raw_text)
     except json.JSONDecodeError as exc:
-        raise AIServiceError(f"Gemini response was not valid JSON: {exc}") from exc
+        raise _JSONDecodeAIServiceError(f"Gemini response was not valid JSON: {exc}") from exc
 
     if isinstance(decoded, dict) and "angles" in decoded:
         decoded = decoded["angles"]
@@ -291,16 +316,17 @@ def generate_topic_angles(
         response_mime_type="application/json",
         response_schema=list[TopicAngle],
         temperature=0.7,
-        max_output_tokens=1200,
+        max_output_tokens=4096,
     )
 
-    response = _generate_content_resilient(
+    parsed_angles = _generate_content_resilient(
         contents=prompt,
         config=config,
         action="generate topic angles",
+        parse_fn=_parse_topic_angles_response,
     )
 
-    return _parse_topic_angles_response(response)[:MAX_TOPIC_ANGLES]
+    return parsed_angles[:MAX_TOPIC_ANGLES]
 
 
 def _generate_markdown_text(
@@ -310,7 +336,7 @@ def _generate_markdown_text(
     empty_message: str,
     temperature: float = 0.7,
     top_p: float | None = None,
-    max_output_tokens: int = 1800,
+    max_output_tokens: int = 4096,
 ) -> str:
     """Invoke Gemini for Markdown text generation with shared error handling."""
     config_kwargs: dict[str, Any] = {
