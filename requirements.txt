@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+google-genai
+feedparser
+python-dotenv
+pydantic

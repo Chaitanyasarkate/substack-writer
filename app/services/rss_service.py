@@ -1,0 +1,179 @@
+"""RSS/Atom feed fetching and HTML sanitization service."""
+
+from __future__ import annotations
+
+import html
+import logging
+import re
+from html.parser import HTMLParser
+from typing import Any
+
+import feedparser
+
+logger = logging.getLogger(__name__)
+
+_BLOCK_TAGS = frozenset(
+    {
+        "address",
+        "article",
+        "aside",
+        "blockquote",
+        "br",
+        "dd",
+        "div",
+        "dl",
+        "dt",
+        "figcaption",
+        "figure",
+        "footer",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "header",
+        "hr",
+        "li",
+        "main",
+        "nav",
+        "ol",
+        "p",
+        "pre",
+        "section",
+        "table",
+        "td",
+        "th",
+        "tr",
+        "ul",
+    }
+)
+_IGNORED_TAGS = frozenset({"script", "style", "noscript"})
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+class _HTMLTextExtractor(HTMLParser):
+    """Lightweight stdlib HTML-to-text sanitizer."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._parts: list[str] = []
+        self._ignore_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_lower = tag.lower()
+        if tag_lower in _IGNORED_TAGS:
+            self._ignore_depth += 1
+            return
+        if self._ignore_depth == 0 and tag_lower in _BLOCK_TAGS:
+            self._parts.append(" ")
+
+    def handle_endtag(self, tag: str) -> None:
+        tag_lower = tag.lower()
+        if tag_lower in _IGNORED_TAGS:
+            if self._ignore_depth > 0:
+                self._ignore_depth -= 1
+            return
+        if self._ignore_depth == 0 and tag_lower in _BLOCK_TAGS:
+            self._parts.append(" ")
+
+    def handle_data(self, data: str) -> None:
+        if self._ignore_depth == 0 and data:
+            self._parts.append(data)
+
+    def get_text(self) -> str:
+        raw = "".join(self._parts)
+        unescaped = html.unescape(raw)
+        return _WHITESPACE_RE.sub(" ", unescaped).strip()
+
+
+def sanitize_html(raw_html: str | None, max_chars: int | None = None) -> str:
+    """Strip HTML tags and normalize whitespace into a clean plain-text snippet."""
+    if not raw_html:
+        return ""
+
+    extractor = _HTMLTextExtractor()
+    extractor.feed(raw_html)
+    extractor.close()
+    cleaned = extractor.get_text()
+
+    if max_chars is not None and max_chars > 0 and len(cleaned) > max_chars:
+        truncated = cleaned[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;:-")
+        if not truncated:
+            truncated = cleaned[:max_chars].rstrip()
+        return f"{truncated}..."
+
+    return cleaned
+
+
+def _extract_raw_summary(entry: Any) -> str:
+    """Extract the best available summary/content field from a feedparser entry."""
+    summary = entry.get("summary") or entry.get("description")
+    if isinstance(summary, str) and summary.strip():
+        return summary
+
+    contents = entry.get("content")
+    if isinstance(contents, list):
+        for content_item in contents:
+            if isinstance(content_item, dict):
+                value = content_item.get("value")
+                if isinstance(value, str) and value.strip():
+                    return value
+
+    return ""
+
+
+def fetch_feed_items(
+    feed_urls: list[str],
+    limit_per_feed: int = 5,
+    max_snippet_chars: int = 500,
+) -> list[dict]:
+    """Fetch and sanitize recent entries from a list of RSS/Atom feed URLs.
+
+    Args:
+        feed_urls: RSS or Atom feed URLs (e.g., TechCrunch, Hacker News, Substack).
+        limit_per_feed: Maximum number of items to keep per feed.
+        max_snippet_chars: Maximum character length for each sanitized snippet.
+
+    Returns:
+        A list of dictionaries containing `title`, `link`, and `snippet`.
+    """
+    if not feed_urls or limit_per_feed <= 0:
+        return []
+
+    items: list[dict] = []
+
+    for raw_url in feed_urls:
+        url = (raw_url or "").strip()
+        if not url:
+            continue
+
+        try:
+            parsed = feedparser.parse(url)
+        except Exception as exc:
+            logger.warning("Failed to fetch feed %s: %s", url, exc)
+            continue
+
+        entries = parsed.get("entries") or []
+        if getattr(parsed, "bozo", False):
+            bozo_exc = getattr(parsed, "bozo_exception", None)
+            if not entries:
+                logger.warning("Skipping invalid/unreachable feed %s: %s", url, bozo_exc)
+                continue
+            logger.debug("Feed %s parsed with minor XML warning: %s", url, bozo_exc)
+
+        for entry in entries[:limit_per_feed]:
+            title = sanitize_html(entry.get("title")) or "Untitled"
+            link = (entry.get("link") or "").strip()
+            raw_summary = _extract_raw_summary(entry)
+            snippet = sanitize_html(raw_summary, max_chars=max_snippet_chars)
+
+            items.append(
+                {
+                    "title": title,
+                    "link": link,
+                    "snippet": snippet,
+                }
+            )
+
+    return items
