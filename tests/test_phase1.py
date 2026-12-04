@@ -22,7 +22,7 @@ class TestConfig(unittest.TestCase):
                 self.assertIsNone(cfg.gemini_api_key)
                 self.assertFalse(cfg.has_gemini_api_key)
                 self.assertEqual(cfg.gemini_model, DEFAULT_GEMINI_MODEL)
-                self.assertEqual(cfg.gemini_model, "gemini-2.5-flash")
+                self.assertEqual(cfg.gemini_model, "gemini-3.5-flash-lite")
 
     def test_loads_from_env_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -70,14 +70,23 @@ class TestRssService(unittest.TestCase):
             ],
         }
 
-        def fake_parse(url: str):
+        def fake_fetch_bytes(url: str, timeout_seconds: float = 5.0) -> bytes:
+            self.assertEqual(timeout_seconds, 5.0)
             if "broken" in url:
-                raise RuntimeError("network error")
+                raise TimeoutError("timed out after 5s")
             if "bozo" in url:
+                return b"<rss><invalid"
+            return b"<rss></rss>"
+
+        def fake_parse(payload: bytes):
+            if b"invalid" in payload:
                 return {"bozo": True, "bozo_exception": ValueError("bad xml"), "entries": []}
             return sample_parsed
 
-        with patch("app.services.rss_service.feedparser.parse", side_effect=fake_parse):
+        with (
+            patch("app.services.rss_service._fetch_feed_bytes", side_effect=fake_fetch_bytes),
+            patch("app.services.rss_service.feedparser.parse", side_effect=fake_parse),
+        ):
             items = fetch_feed_items(
                 [
                     "https://broken.example.com/rss",

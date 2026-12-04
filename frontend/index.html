@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Substack AI Post Writer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              paper: "#FAF9F6",
+              ink: "#1A1917",
+              accent: "#FF6719",
+              "accent-dark": "#E5530A",
+            },
+            fontFamily: {
+              sans: [
+                "Inter",
+                "system-ui",
+                "-apple-system",
+                "BlinkMacSystemFont",
+                "Segoe UI",
+                "Roboto",
+                "sans-serif",
+              ],
+              serif: ["Georgia", "Cambria", "Times New Roman", "Times", "serif"],
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="min-h-screen bg-paper text-ink antialiased">
+    <!-- Top Editorial Header -->
+    <header class="border-b border-stone-200 bg-white/80 backdrop-blur-sm sticky top-0 z-20">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span
+            class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white font-bold text-sm shadow-sm"
+            aria-hidden="true"
+          >
+            S
+          </span>
+          <div>
+            <h1 class="text-base sm:text-lg font-semibold tracking-tight text-ink leading-tight">
+              Substack AI Post Writer
+            </h1>
+            <p class="text-xs text-stone-500 hidden sm:block">
+              Trend discovery, voice-matched drafting, and clean Markdown export
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button
+            id="toggleSamplesBtn"
+            type="button"
+            class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 transition"
+          >
+            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+            <span id="samplesCountLabel">Voice samples: checking...</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Writing Sample Drawer -->
+      <div id="samplesDrawer" class="hidden border-t border-stone-200 bg-stone-50/90">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500 mb-2">
+              Loaded Writing Samples (storage/samples)
+            </h2>
+            <ul id="samplesList" class="text-sm text-stone-700 space-y-1">
+              <li class="text-stone-400 italic">No samples uploaded yet (using baseline profile).</li>
+            </ul>
+          </div>
+          <form id="sampleUploadForm" class="space-y-2">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Add Writing Sample (.md)
+            </h2>
+            <div class="flex gap-2">
+              <input
+                id="sampleFilenameInput"
+                type="text"
+                placeholder="e.g. my-essay-style.md"
+                class="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs focus:border-ink focus:outline-none"
+                required
+              />
+              <button
+                type="submit"
+                class="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800 transition"
+              >
+                Save Sample
+              </button>
+            </div>
+            <textarea
+              id="sampleContentInput"
+              rows="2"
+              placeholder="Paste a paragraph or essay excerpt in your writing voice..."
+              class="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs focus:border-ink focus:outline-none"
+              required
+            ></textarea>
+          </form>
+        </div>
+      </div>
+    </header>
+
+    <!-- Global Status / Error Banner -->
+    <div id="alertBanner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+      <div
+        class="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        role="alert"
+      >
+        <p id="alertMessage" class="leading-snug"></p>
+        <button
+          id="dismissAlertBtn"
+          type="button"
+          class="text-xs font-medium text-red-700 hover:text-red-900 underline shrink-0"
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+
+    <!-- Main 3-Column Editorial Workflow -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Column 1: Trend & Topic Discovery -->
+        <section
+          aria-labelledby="col-discovery-title"
+          class="lg:col-span-4 bg-white rounded-2xl border border-stone-200 shadow-sm p-5 flex flex-col gap-4"
+        >
+          <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div>
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                Step 1
+              </span>
+              <h2 id="col-discovery-title" class="text-base font-semibold text-ink">
+                Trend &amp; Topic Discovery
+              </h2>
+            </div>
+            <span
+              id="topicCountBadge"
+              class="hidden rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-600"
+            ></span>
+          </div>
+
+          <form id="topicForm" class="space-y-3">
+            <div>
+              <label for="nicheInput" class="block text-xs font-medium text-stone-700 mb-1">
+                Editorial Niche
+              </label>
+              <input
+                id="nicheInput"
+                type="text"
+                value="Tech &amp; Software"
+                placeholder="e.g. AI Engineering, Developer Tools"
+                class="w-full rounded-xl border border-stone-300 bg-paper px-3 py-2 text-sm text-ink placeholder-stone-400 focus:border-ink focus:bg-white focus:outline-none transition"
+              />
+            </div>
+
+            <div>
+              <label for="rssInput" class="block text-xs font-medium text-stone-700 mb-1">
+                Custom RSS Feed URL(s)
+                <span class="text-stone-400 font-normal">(optional, comma or line separated)</span>
+              </label>
+              <textarea
+                id="rssInput"
+                rows="2"
+                placeholder="Leave blank for HN &amp; TechCrunch defaults, or paste RSS URLs..."
+                class="w-full rounded-xl border border-stone-300 bg-paper px-3 py-2 text-sm text-ink placeholder-stone-400 focus:border-ink focus:bg-white focus:outline-none transition"
+              ></textarea>
+            </div>
+
+            <button
+              id="scanTopicsBtn"
+              type="submit"
+              class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60 disabled:cursor-not-allowed transition shadow-sm"
+            >
+              <svg
+                id="scanSpinner"
+                class="hidden h-4 w-4 animate-spin text-white"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <circle
+                  class="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="4"
+                ></circle>
+                <path
+                  class="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                ></path>
+              </svg>
+              <span id="scanBtnLabel">Scan Trends &amp; Suggest Ideas</span>
+            </button>
+          </form>
+
+          <div
+            id="topicsContainer"
+            class="space-y-3 max-h-[34rem] overflow-y-auto pr-1"
+          >
+            <div class="rounded-xl border border-dashed border-stone-200 bg-paper p-5 text-center">
+              <p class="text-sm text-stone-500">
+                Click <strong>Scan Trends &amp; Suggest Ideas</strong> to pull recent feed snippets and generate Substack angles.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Column 2: Generator & Customizer -->
+        <section
+          aria-labelledby="col-customizer-title"
+          class="lg:col-span-3 bg-white rounded-2xl border border-stone-200 shadow-sm p-5 flex flex-col gap-4"
+        >
+          <div class="border-b border-stone-100 pb-3">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-accent">
+              Step 2
+            </span>
+            <h2 id="col-customizer-title" class="text-base font-semibold text-ink">
+              Generator &amp; Customizer
+            </h2>
+          </div>
+
+          <div
+            id="selectedTopicEmpty"
+            class="rounded-xl border border-dashed border-stone-200 bg-paper p-5 text-center"
+          >
+            <p class="text-sm text-stone-500">
+              Select a topic card from Column 1 to customize and draft your post.
+            </p>
+          </div>
+
+          <div id="selectedTopicCard" class="hidden rounded-xl border border-stone-200 bg-paper p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span
+                id="selectedAngleBadge"
+                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide"
+              ></span>
+            </div>
+            <h3 id="selectedTopicTitle" class="text-sm font-semibold text-ink leading-snug"></h3>
+            <p id="selectedTopicHook" class="text-xs text-stone-600 leading-relaxed"></p>
+            <div class="pt-1 border-t border-stone-200/70">
+              <p class="text-[11px] font-medium uppercase tracking-wider text-stone-400 mb-0.5">
+                Thesis
+              </p>
+              <p id="selectedTopicThesis" class="text-xs text-stone-700 leading-relaxed"></p>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="customNotesInput" class="block text-xs font-medium text-stone-700">
+              Specific points or personal anecdotes to include
+            </label>
+            <textarea
+              id="customNotesInput"
+              rows="5"
+              placeholder="Optional: Add a story from your team, metrics to cite, or a counterpoint to emphasize..."
+              class="w-full rounded-xl border border-stone-300 bg-paper px-3 py-2 text-sm text-ink placeholder-stone-400 focus:border-ink focus:bg-white focus:outline-none transition"
+            ></textarea>
+          </div>
+
+          <button
+            id="generateDraftBtn"
+            type="button"
+            disabled
+            class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:bg-stone-300 disabled:cursor-not-allowed transition shadow-sm"
+          >
+            <svg
+              id="draftSpinner"
+              class="hidden h-4 w-4 animate-spin text-white"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <circle
+                class="opacity-25"
+                cx="12"
+                cy="12"
+                r="10"
+                stroke="currentColor"
+                stroke-width="4"
+              ></circle>
+              <path
+                class="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+              ></path>
+            </svg>
+            <span id="draftBtnLabel">Generate Full Draft</span>
+          </button>
+        </section>
+
+        <!-- Column 3: Markdown Preview & Export -->
+        <section
+          aria-labelledby="col-preview-title"
+          class="lg:col-span-5 bg-white rounded-2xl border border-stone-200 shadow-sm p-5 flex flex-col gap-4"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+            <div>
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                Step 3
+              </span>
+              <h2 id="col-preview-title" class="text-base font-semibold text-ink">
+                Markdown Preview &amp; Export
+              </h2>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span
+                id="wordCountBadge"
+                class="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700"
+              >
+                0 words
+              </span>
+              <div class="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-xs">
+                <button
+                  id="viewRenderedBtn"
+                  type="button"
+                  class="rounded-md bg-white px-2.5 py-1 font-medium text-ink shadow-sm"
+                >
+                  Preview
+                </button>
+                <button
+                  id="viewRawBtn"
+                  type="button"
+                  class="rounded-md px-2.5 py-1 font-medium text-stone-500 hover:text-ink"
+                >
+                  Raw .md
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Export Action Bar -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative">
+              <button
+                id="copyMarkdownBtn"
+                type="button"
+                disabled
+                class="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              >
+                Copy Formatted Markdown
+              </button>
+              <span
+                id="copiedTooltip"
+                role="status"
+                aria-live="polite"
+                class="pointer-events-none opacity-0 transition-opacity duration-200 absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1 text-[11px] font-medium text-white shadow-md"
+              >
+                Copied to clipboard!
+              </span>
+            </div>
+
+            <button
+              id="downloadMarkdownBtn"
+              type="button"
+              disabled
+              class="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            >
+              Download .md
+            </button>
+          </div>
+
+          <!-- Preview Area -->
+          <div
+            class="min-h-[28rem] max-h-[38rem] overflow-y-auto rounded-xl border border-stone-200 bg-paper p-5"
+          >
+            <div id="previewEmpty" class="h-full flex items-center justify-center py-16 text-center">
+              <p class="text-sm text-stone-500 max-w-xs">
+                Your drafted Substack post will appear here with formatted subheadings, lists, and pull quotes.
+              </p>
+            </div>
+
+            <article
+              id="renderedPreview"
+              class="hidden font-serif text-[15px] leading-7 text-stone-800 space-y-3"
+            ></article>
+
+            <pre
+              id="rawPreview"
+              class="hidden whitespace-pre-wrap font-mono text-xs leading-relaxed text-stone-800"
+            ></pre>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        const state = {
+          topics: [],
+          selectedIndex: null,
+          draftMarkdown: "",
+          draftTitle: "",
+          wordCount: 0,
+          viewMode: "rendered",
+        };
+
+        const ANGLE_BADGE_STYLES = {
+          contrarian: "bg-amber-100 text-amber-900 border border-amber-200",
+          practical_breakdown: "bg-sky-100 text-sky-900 border border-sky-200",
+          case_study: "bg-emerald-100 text-emerald-900 border border-emerald-200",
+        };
+
+        const ANGLE_LABELS = {
+          contrarian: "Contrarian",
+          practical_breakdown: "Practical Breakdown",
+          case_study: "Case Study",
+        };
+
+        // DOM references
+        const alertBanner = document.getElementById("alertBanner");
+        const alertMessage = document.getElementById("alertMessage");
+        const dismissAlertBtn = document.getElementById("dismissAlertBtn");
+
+        const toggleSamplesBtn = document.getElementById("toggleSamplesBtn");
+        const samplesDrawer = document.getElementById("samplesDrawer");
+        const samplesCountLabel = document.getElementById("samplesCountLabel");
+        const samplesList = document.getElementById("samplesList");
+        const sampleUploadForm = document.getElementById("sampleUploadForm");
+        const sampleFilenameInput = document.getElementById("sampleFilenameInput");
+        const sampleContentInput = document.getElementById("sampleContentInput");
+
+        const topicForm = document.getElementById("topicForm");
+        const nicheInput = document.getElementById("nicheInput");
+        const rssInput = document.getElementById("rssInput");
+        const scanTopicsBtn = document.getElementById("scanTopicsBtn");
+        const scanSpinner = document.getElementById("scanSpinner");
+        const scanBtnLabel = document.getElementById("scanBtnLabel");
+        const topicCountBadge = document.getElementById("topicCountBadge");
+        const topicsContainer = document.getElementById("topicsContainer");
+
+        const selectedTopicEmpty = document.getElementById("selectedTopicEmpty");
+        const selectedTopicCard = document.getElementById("selectedTopicCard");
+        const selectedAngleBadge = document.getElementById("selectedAngleBadge");
+        const selectedTopicTitle = document.getElementById("selectedTopicTitle");
+        const selectedTopicHook = document.getElementById("selectedTopicHook");
+        const selectedTopicThesis = document.getElementById("selectedTopicThesis");
+        const customNotesInput = document.getElementById("customNotesInput");
+        const generateDraftBtn = document.getElementById("generateDraftBtn");
+        const draftSpinner = document.getElementById("draftSpinner");
+        const draftBtnLabel = document.getElementById("draftBtnLabel");
+
+        const wordCountBadge = document.getElementById("wordCountBadge");
+        const viewRenderedBtn = document.getElementById("viewRenderedBtn");
+        const viewRawBtn = document.getElementById("viewRawBtn");
+        const copyMarkdownBtn = document.getElementById("copyMarkdownBtn");
+        const copiedTooltip = document.getElementById("copiedTooltip");
+        const downloadMarkdownBtn = document.getElementById("downloadMarkdownBtn");
+        const previewEmpty = document.getElementById("previewEmpty");
+        const renderedPreview = document.getElementById("renderedPreview");
+        const rawPreview = document.getElementById("rawPreview");
+
+        function showAlert(message) {
+          alertMessage.textContent = message;
+          alertBanner.classList.remove("hidden");
+        }
+
+        function hideAlert() {
+          alertBanner.classList.add("hidden");
+          alertMessage.textContent = "";
+        }
+
+        function escapeHtml(text) {
+          return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function sanitizeUrl(url) {
+          const trimmed = String(url || "").trim();
+          if (/^https?:\/\//i.test(trimmed)) {
+            return trimmed;
+          }
+          return "#";
+        }
+
+        function formatInlineMarkdown(raw, styled) {
+          let html = escapeHtml(raw);
+          const codeOpen = styled
+            ? '<code class="rounded bg-stone-200/70 px-1.5 py-0.5 font-mono text-[13px] text-stone-900">'
+            : "<code>";
+          const strongOpen = styled ? '<strong class="font-semibold text-ink">' : "<strong>";
+          const emOpen = styled ? '<em class="italic">' : "<em>";
+          const linkAttrs = styled
+            ? ' target="_blank" rel="noopener noreferrer" class="text-accent underline hover:text-accent-dark"'
+            : ' target="_blank" rel="noopener noreferrer"';
+
+          html = html.replace(/`([^`]+)`/g, codeOpen + "$1</code>");
+          html = html.replace(/\*\*([^*]+)\*\*/g, strongOpen + "$1</strong>");
+          html = html.replace(/__([^_]+)__/g, strongOpen + "$1</strong>");
+          html = html.replace(/\*([^*]+)\*/g, emOpen + "$1</em>");
+          html = html.replace(/(^|[^a-zA-Z0-9])_([^_]+)_([^a-zA-Z0-9]|$)/g, "$1" + emOpen + "$2</em>$3");
+          html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, href) {
+            return '<a href="' + escapeHtml(sanitizeUrl(href)) + '"' + linkAttrs + ">" + label + "</a>";
+          });
+          return html;
+        }
+
+        function renderMarkdownToHtml(markdown, options) {
+          const styled = !options || options.styled !== false;
+          const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+          const out = [];
+          let listTag = null;
+          let inCodeBlock = false;
+          let codeLines = [];
+
+          function closeList() {
+            if (listTag) {
+              out.push("</" + listTag + ">");
+              listTag = null;
+            }
+          }
+
+          function openList(tag) {
+            if (listTag && listTag !== tag) {
+              closeList();
+            }
+            if (!listTag) {
+              if (styled) {
+                const cls = tag === "ol" ? "list-decimal pl-5 space-y-1.5" : "list-disc pl-5 space-y-1.5";
+                out.push('<' + tag + ' class="' + cls + '">');
+              } else {
+                out.push("<" + tag + ">");
+              }
+              listTag = tag;
+            }
+          }
+
+          for (let i = 0; i < lines.length; i += 1) {
+            const line = lines[i];
+
+            if (line.trim().startsWith("```")) {
+              closeList();
+              if (!inCodeBlock) {
+                inCodeBlock = true;
+                codeLines = [];
+              } else {
+                inCodeBlock = false;
+                const preOpen = styled
+                  ? '<pre class="overflow-x-auto rounded-xl bg-stone-900 text-stone-100 p-4 font-mono text-xs leading-relaxed"><code>'
+                  : "<pre><code>";
+                out.push(preOpen + escapeHtml(codeLines.join("\n")) + "</code></pre>");
+              }
+              continue;
+            }
+
+            if (inCodeBlock) {
+              codeLines.push(line);
+              continue;
+            }
+
+            const trimmed = line.trim();
+            if (!trimmed) {
+              closeList();
+              continue;
+            }
+
+            if (/^###\s+/.test(trimmed)) {
+              closeList();
+              const h3Open = styled
+                ? '<h3 class="font-sans text-base font-semibold text-ink pt-2">'
+                : "<h3>";
+              out.push(h3Open + formatInlineMarkdown(trimmed.replace(/^###\s+/, ""), styled) + "</h3>");
+              continue;
+            }
+
+            if (/^##\s+/.test(trimmed)) {
+              closeList();
+              const h2Open = styled
+                ? '<h2 class="font-sans text-lg font-bold text-ink pt-3 pb-0.5 border-b border-stone-200">'
+                : "<h2>";
+              out.push(h2Open + formatInlineMarkdown(trimmed.replace(/^##\s+/, ""), styled) + "</h2>");
+              continue;
+            }
+
+            if (/^#\s+/.test(trimmed)) {
+              closeList();
+              const h1Open = styled
+                ? '<h1 class="font-sans text-2xl font-bold text-ink leading-tight">'
+                : "<h1>";
+              out.push(h1Open + formatInlineMarkdown(trimmed.replace(/^#\s+/, ""), styled) + "</h1>");
+              continue;
+            }
+
+            if (/^>\s?/.test(trimmed)) {
+              closeList();
+              const quoteOpen = styled
+                ? '<blockquote class="border-l-4 border-accent pl-4 py-1 italic text-stone-700 bg-white/70 rounded-r-lg">'
+                : "<blockquote>";
+              out.push(quoteOpen + formatInlineMarkdown(trimmed.replace(/^>\s?/, ""), styled) + "</blockquote>");
+              continue;
+            }
+
+            if (/^[-*]\s+/.test(trimmed)) {
+              openList("ul");
+              out.push("<li>" + formatInlineMarkdown(trimmed.replace(/^[-*]\s+/, ""), styled) + "</li>");
+              continue;
+            }
+
+            if (/^\d+\.\s+/.test(trimmed)) {
+              openList("ol");
+              out.push("<li>" + formatInlineMarkdown(trimmed.replace(/^\d+\.\s+/, ""), styled) + "</li>");
+              continue;
+            }
+
+            if (/^---+$/.test(trimmed)) {
+              closeList();
+              out.push(styled ? '<hr class="border-stone-200 my-4" />' : "<hr />");
+              continue;
+            }
+
+            closeList();
+            out.push("<p>" + formatInlineMarkdown(trimmed, styled) + "</p>");
+          }
+
+          closeList();
+          if (inCodeBlock && codeLines.length > 0) {
+            const preOpen = styled
+              ? '<pre class="overflow-x-auto rounded-xl bg-stone-900 text-stone-100 p-4 font-mono text-xs leading-relaxed"><code>'
+              : "<pre><code>";
+            out.push(preOpen + escapeHtml(codeLines.join("\n")) + "</code></pre>");
+          }
+
+          return out.join("\n");
+        }
+
+        function parseFeedUrls(rawValue) {
+          const urls = String(rawValue || "")
+            .split(/[\n,]+/)
+            .map(function (item) {
+              return item.trim();
+            })
+            .filter(Boolean);
+          return urls.length > 0 ? urls : null;
+        }
+
+        function renderTopicsList() {
+          topicsContainer.innerHTML = "";
+
+          if (!state.topics.length) {
+            topicCountBadge.classList.add("hidden");
+            topicsContainer.innerHTML =
+              '<div class="rounded-xl border border-dashed border-stone-200 bg-paper p-5 text-center">' +
+              '<p class="text-sm text-stone-500">No topic angles returned. Try another RSS URL or niche.</p>' +
+              "</div>";
+            return;
+          }
+
+          topicCountBadge.textContent = state.topics.length + " ideas";
+          topicCountBadge.classList.remove("hidden");
+
+          state.topics.forEach(function (topic, index) {
+            const isSelected = state.selectedIndex === index;
+            const badgeStyle =
+              ANGLE_BADGE_STYLES[topic.angle_type] ||
+              "bg-stone-100 text-stone-800 border border-stone-200";
+            const badgeLabel = ANGLE_LABELS[topic.angle_type] || topic.angle_type;
+
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className =
+              "w-full text-left rounded-xl border p-4 transition focus:outline-none " +
+              (isSelected
+                ? "border-accent bg-orange-50/50 ring-2 ring-accent/20"
+                : "border-stone-200 bg-paper hover:border-stone-300 hover:bg-white");
+
+            card.innerHTML =
+              '<div class="flex items-center justify-between gap-2 mb-2">' +
+              '<span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ' +
+              badgeStyle +
+              '">' +
+              escapeHtml(badgeLabel) +
+              "</span>" +
+              (isSelected
+                ? '<span class="text-[11px] font-semibold text-accent">Selected</span>'
+                : "") +
+              "</div>" +
+              '<h3 class="text-sm font-semibold text-ink leading-snug mb-1.5">' +
+              escapeHtml(topic.title) +
+              "</h3>" +
+              '<p class="text-xs text-stone-600 leading-relaxed">' +
+              escapeHtml(topic.hook) +
+              "</p>";
+
+            card.addEventListener("click", function () {
+              selectTopic(index);
+            });
+
+            topicsContainer.appendChild(card);
+          });
+        }
+
+        function selectTopic(index) {
+          state.selectedIndex = index;
+          const topic = state.topics[index];
+          if (!topic) {
+            return;
+          }
+
+          const badgeStyle =
+            ANGLE_BADGE_STYLES[topic.angle_type] ||
+            "bg-stone-100 text-stone-800 border border-stone-200";
+          const badgeLabel = ANGLE_LABELS[topic.angle_type] || topic.angle_type;
+
+          selectedTopicEmpty.classList.add("hidden");
+          selectedTopicCard.classList.remove("hidden");
+          selectedAngleBadge.className =
+            "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide " +
+            badgeStyle;
+          selectedAngleBadge.textContent = badgeLabel;
+          selectedTopicTitle.textContent = topic.title;
+          selectedTopicHook.textContent = topic.hook;
+          selectedTopicThesis.textContent = topic.thesis;
+
+          generateDraftBtn.disabled = false;
+          renderTopicsList();
+        }
+
+        function updatePreviewView() {
+          const hasDraft = Boolean(state.draftMarkdown);
+
+          wordCountBadge.textContent = state.wordCount + " words";
+          copyMarkdownBtn.disabled = !hasDraft;
+          downloadMarkdownBtn.disabled = !hasDraft;
+
+          if (!hasDraft) {
+            previewEmpty.classList.remove("hidden");
+            renderedPreview.classList.add("hidden");
+            rawPreview.classList.add("hidden");
+            return;
+          }
+
+          previewEmpty.classList.add("hidden");
+
+          if (state.viewMode === "rendered") {
+            renderedPreview.innerHTML = renderMarkdownToHtml(state.draftMarkdown);
+            renderedPreview.classList.remove("hidden");
+            rawPreview.classList.add("hidden");
+            viewRenderedBtn.className = "rounded-md bg-white px-2.5 py-1 font-medium text-ink shadow-sm";
+            viewRawBtn.className = "rounded-md px-2.5 py-1 font-medium text-stone-500 hover:text-ink";
+          } else {
+            rawPreview.textContent = state.draftMarkdown;
+            rawPreview.classList.remove("hidden");
+            renderedPreview.classList.add("hidden");
+            viewRawBtn.className = "rounded-md bg-white px-2.5 py-1 font-medium text-ink shadow-sm";
+            viewRenderedBtn.className = "rounded-md px-2.5 py-1 font-medium text-stone-500 hover:text-ink";
+          }
+        }
+
+        async function refreshSamples() {
+          try {
+            const response = await fetch("/api/samples");
+            if (!response.ok) {
+              throw new Error("Unable to load writing samples.");
+            }
+            const data = await response.json();
+            const samples = data.samples || [];
+            samplesCountLabel.textContent =
+              samples.length > 0
+                ? "Voice samples: " + samples.length + " loaded"
+                : "Voice samples: baseline";
+
+            if (!samples.length) {
+              samplesList.innerHTML =
+                '<li class="text-stone-400 italic">No .md samples uploaded yet (using baseline profile).</li>';
+              return;
+            }
+
+            samplesList.innerHTML = samples
+              .map(function (sample) {
+                return (
+                  '<li class="flex items-center justify-between rounded-lg bg-white border border-stone-200 px-2.5 py-1 text-xs">' +
+                  '<span class="font-mono text-stone-800">' +
+                  escapeHtml(sample.filename) +
+                  "</span>" +
+                  '<span class="text-stone-400">' +
+                  sample.size_bytes +
+                  " B</span></li>"
+                );
+              })
+              .join("");
+          } catch (_err) {
+            samplesCountLabel.textContent = "Voice samples: unavailable";
+          }
+        }
+
+        async function handleScanTopics(event) {
+          event.preventDefault();
+          hideAlert();
+
+          const niche = nicheInput.value.trim() || "Tech & Software";
+          const feedUrls = parseFeedUrls(rssInput.value);
+
+          scanTopicsBtn.disabled = true;
+          scanSpinner.classList.remove("hidden");
+          scanBtnLabel.textContent = "Scanning feeds...";
+
+          try {
+            const response = await fetch("/api/topics", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ feed_urls: feedUrls, niche: niche }),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+              throw new Error(data.detail || "Failed to generate topic angles.");
+            }
+
+            state.topics = Array.isArray(data.topics) ? data.topics : [];
+            state.selectedIndex = null;
+            selectedTopicCard.classList.add("hidden");
+            selectedTopicEmpty.classList.remove("hidden");
+            generateDraftBtn.disabled = true;
+            renderTopicsList();
+          } catch (err) {
+            showAlert(err.message || "Unexpected error scanning trends.");
+          } finally {
+            scanTopicsBtn.disabled = false;
+            scanSpinner.classList.add("hidden");
+            scanBtnLabel.textContent = "Scan Trends & Suggest Ideas";
+          }
+        }
+
+        async function handleGenerateDraft() {
+          if (state.selectedIndex === null || !state.topics[state.selectedIndex]) {
+            return;
+          }
+          hideAlert();
+
+          const selectedAngle = state.topics[state.selectedIndex];
+          const customNotes = customNotesInput.value.trim() || null;
+
+          generateDraftBtn.disabled = true;
+          draftSpinner.classList.remove("hidden");
+          draftBtnLabel.textContent = "Drafting article...";
+
+          try {
+            const response = await fetch("/api/draft", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                selected_angle: selectedAngle,
+                custom_notes: customNotes,
+              }),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+              throw new Error(data.detail || "Failed to generate draft.");
+            }
+
+            state.draftMarkdown = data.markdown_content || "";
+            state.wordCount =
+              typeof data.word_count === "number"
+                ? data.word_count
+                : state.draftMarkdown.split(/\s+/).filter(Boolean).length;
+            state.draftTitle = data.title || selectedAngle.title || "substack-draft";
+
+            updatePreviewView();
+          } catch (err) {
+            showAlert(err.message || "Unexpected error generating draft.");
+          } finally {
+            generateDraftBtn.disabled = state.selectedIndex === null;
+            draftSpinner.classList.add("hidden");
+            draftBtnLabel.textContent = "Generate Full Draft";
+          }
+        }
+
+        function copyWithExecCommand(plainText, htmlText) {
+          let copied = false;
+          function onCopy(event) {
+            event.preventDefault();
+            if (event.clipboardData) {
+              event.clipboardData.setData("text/plain", plainText);
+              event.clipboardData.setData("text/html", htmlText);
+              copied = true;
+            }
+          }
+          document.addEventListener("copy", onCopy);
+          try {
+            const success = document.execCommand("copy");
+            return copied || success;
+          } finally {
+            document.removeEventListener("copy", onCopy);
+          }
+        }
+
+        async function handleCopyMarkdown() {
+          if (!state.draftMarkdown) {
+            return;
+          }
+
+          const plainText = state.draftMarkdown;
+          const htmlText = renderMarkdownToHtml(plainText, { styled: false });
+          let didCopy = false;
+
+          if (
+            navigator.clipboard &&
+            typeof ClipboardItem !== "undefined" &&
+            typeof navigator.clipboard.write === "function"
+          ) {
+            try {
+              const item = new ClipboardItem({
+                "text/plain": new Blob([plainText], { type: "text/plain" }),
+                "text/html": new Blob([htmlText], { type: "text/html" }),
+              });
+              await navigator.clipboard.write([item]);
+              didCopy = true;
+            } catch (_err) {
+              didCopy = false;
+            }
+          }
+
+          if (!didCopy) {
+            try {
+              didCopy = copyWithExecCommand(plainText, htmlText);
+            } catch (_err) {
+              didCopy = false;
+            }
+          }
+
+          if (!didCopy && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            try {
+              await navigator.clipboard.writeText(plainText);
+              didCopy = true;
+            } catch (_err) {
+              didCopy = false;
+            }
+          }
+
+          if (!didCopy) {
+            showAlert("Unable to access clipboard. Use Download .md or copy from Raw .md view.");
+            return;
+          }
+
+          copiedTooltip.classList.remove("opacity-0");
+          copiedTooltip.classList.add("opacity-100");
+          window.setTimeout(function () {
+            copiedTooltip.classList.remove("opacity-100");
+            copiedTooltip.classList.add("opacity-0");
+          }, 1800);
+        }
+
+        function handleDownloadMarkdown() {
+          if (!state.draftMarkdown) {
+            return;
+          }
+          const slug =
+            String(state.draftTitle || "substack-post")
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "") || "substack-post";
+
+          const blob = new Blob([state.draftMarkdown], {
+            type: "text/markdown;charset=utf-8",
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = slug + ".md";
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        }
+
+        async function handleSampleUpload(event) {
+          event.preventDefault();
+          hideAlert();
+
+          const filename = sampleFilenameInput.value.trim();
+          const content = sampleContentInput.value.trim();
+          if (!filename || !content) {
+            return;
+          }
+
+          try {
+            const response = await fetch("/api/samples", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ filename: filename, content: content }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+              throw new Error(data.detail || "Failed to save sample.");
+            }
+            sampleFilenameInput.value = "";
+            sampleContentInput.value = "";
+            await refreshSamples();
+          } catch (err) {
+            showAlert(err.message || "Could not save writing sample.");
+          }
+        }
+
+        // Event bindings
+        dismissAlertBtn.addEventListener("click", hideAlert);
+        toggleSamplesBtn.addEventListener("click", function () {
+          samplesDrawer.classList.toggle("hidden");
+        });
+        sampleUploadForm.addEventListener("submit", handleSampleUpload);
+        topicForm.addEventListener("submit", handleScanTopics);
+        generateDraftBtn.addEventListener("click", handleGenerateDraft);
+        copyMarkdownBtn.addEventListener("click", handleCopyMarkdown);
+        downloadMarkdownBtn.addEventListener("click", handleDownloadMarkdown);
+        viewRenderedBtn.addEventListener("click", function () {
+          state.viewMode = "rendered";
+          updatePreviewView();
+        });
+        viewRawBtn.addEventListener("click", function () {
+          state.viewMode = "raw";
+          updatePreviewView();
+        });
+
+        refreshSamples();
+        updatePreviewView();
+      })();
+    </script>
+  </body>
+</html>

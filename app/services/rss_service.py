@@ -5,12 +5,19 @@ from __future__ import annotations
 import html
 import logging
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 from html.parser import HTMLParser
 from typing import Any
 
 import feedparser
 
 logger = logging.getLogger(__name__)
+
+FEED_FETCH_TIMEOUT_SECONDS = 5.0
+MAX_FEED_BYTES = 5 * 1024 * 1024
+DEFAULT_USER_AGENT = "SubstackAIWriter/1.0 (+https://github.com/Chaitanyasarkate/substack-writer)"
 
 _BLOCK_TAGS = frozenset(
     {
@@ -123,10 +130,24 @@ def _extract_raw_summary(entry: Any) -> str:
     return ""
 
 
+def _fetch_feed_bytes(url: str, timeout_seconds: float = FEED_FETCH_TIMEOUT_SECONDS) -> bytes:
+    """Fetch raw feed bytes with an explicit socket/HTTP timeout."""
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": DEFAULT_USER_AGENT,
+            "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+        return response.read(MAX_FEED_BYTES)
+
+
 def fetch_feed_items(
     feed_urls: list[str],
     limit_per_feed: int = 5,
     max_snippet_chars: int = 500,
+    timeout_seconds: float = FEED_FETCH_TIMEOUT_SECONDS,
 ) -> list[dict]:
     """Fetch and sanitize recent entries from a list of RSS/Atom feed URLs.
 
@@ -134,6 +155,7 @@ def fetch_feed_items(
         feed_urls: RSS or Atom feed URLs (e.g., TechCrunch, Hacker News, Substack).
         limit_per_feed: Maximum number of items to keep per feed.
         max_snippet_chars: Maximum character length for each sanitized snippet.
+        timeout_seconds: Maximum time in seconds to wait for each external feed.
 
     Returns:
         A list of dictionaries containing `title`, `link`, and `snippet`.
@@ -148,10 +170,20 @@ def fetch_feed_items(
         if not url:
             continue
 
+        scheme = urllib.parse.urlparse(url).scheme.lower()
         try:
-            parsed = feedparser.parse(url)
-        except Exception as exc:
-            logger.warning("Failed to fetch feed %s: %s", url, exc)
+            if scheme in {"http", "https"}:
+                raw_payload = _fetch_feed_bytes(url, timeout_seconds=timeout_seconds)
+                parsed = feedparser.parse(raw_payload)
+            else:
+                parsed = feedparser.parse(url)
+        except (TimeoutError, urllib.error.URLError, OSError, Exception) as exc:
+            logger.warning(
+                "Failed to fetch feed %s (timeout=%ss): %s",
+                url,
+                timeout_seconds,
+                exc,
+            )
             continue
 
         entries = parsed.get("entries") or []
